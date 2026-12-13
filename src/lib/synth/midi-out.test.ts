@@ -180,3 +180,22 @@ test("a failing port send does not throw", () => {
   manager.setEnabled(true);
   assert.equal(manager.sendNoteOn(60, 100), false);
 });
+
+test("held notes are released on the old output before switching or disabling", () => {
+  const a: number[][] = [];
+  const b: number[][] = [];
+  const manager = new MidiOutManager(null);
+  manager.attach(fakeAccess([fakePort("a", "A", a), fakePort("b", "B", b)]));
+  manager.selectPort("A");
+  manager.setEnabled(true);
+  manager.sendNoteOn(60, 100);
+  manager.selectPort("B");
+  assert.deepEqual(a, [noteOnBytes(60, 100), allNotesOffBytes()]);
+  assert.equal(manager.sendNoteOff(60), false);
+  assert.deepEqual(b, []);
+  manager.sendNoteOn(67, 100);
+  manager.setEnabled(false);
+  assert.deepEqual(b, [noteOnBytes(67, 100), allNotesOffBytes()]);
+  manager.setEnabled(true);
+  assert.equal(manager.sendNoteOff(67), false);
+});

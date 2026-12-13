@@ -26,7 +26,6 @@ function fakePort(): MidiOutputLike {
 }
 
 beforeEach(() => {
-  sent = [];
   midiOut.detach();
   midiOut.setEnabled(false);
   // Stop any running player and clear held notes while MIDI is disabled,
@@ -38,6 +37,7 @@ beforeEach(() => {
   midiOut.attach({ outputs: [fakePort()] });
   midiOut.selectPort("Test Out");
   midiOut.setEnabled(true);
+  sent = [];
 });
 
 test("arp steps mirror noteOn/noteOff to the MIDI output", () => {
