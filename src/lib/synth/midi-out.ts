@@ -208,7 +208,7 @@ export class MidiOutManager {
     this.emit();
   }
 
-  private readonly heldNotes = new Set<number>();
+  private readonly heldNotes = new Map<number, number>();
 
   private releaseHeldNotes(): void {
     if (this.heldNotes.size) this.sendAllNotesOff();
@@ -218,15 +218,17 @@ export class MidiOutManager {
     const bytes = noteOnBytes(note, velocity);
     if (bytes[2] === 0) return this.sendNoteOff(bytes[1]);
     if (!this.send(bytes)) return false;
-    this.heldNotes.add(bytes[1]);
+    this.heldNotes.set(bytes[1], (this.heldNotes.get(bytes[1]) ?? 0) + 1);
     return true;
   }
 
   sendNoteOff(note: number): boolean {
     const bytes = noteOffBytes(note);
-    if (!this.heldNotes.has(bytes[1])) return false;
+    const held = this.heldNotes.get(bytes[1]) ?? 0;
+    if (!held) return false;
     if (!this.send(bytes)) return false;
-    this.heldNotes.delete(bytes[1]);
+    if (held === 1) this.heldNotes.delete(bytes[1]);
+    else this.heldNotes.set(bytes[1], held - 1);
     return true;
   }
 
