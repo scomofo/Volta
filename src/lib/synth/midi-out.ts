@@ -169,6 +169,8 @@ export class MidiOutManager {
   }
 
   attach(access: MidiAccessLike): MidiOutPortInfo[] {
+    const nextId = findOutputByName(toPortInfos(access), this.config.portName)?.id ?? null;
+    if (nextId !== this.portId) this.releaseHeldNotes();
     this.access = access;
     const infos = this.refresh();
     this.emit();
@@ -176,6 +178,7 @@ export class MidiOutManager {
   }
 
   detach(): void {
+    this.releaseHeldNotes();
     this.access = null;
     this.portId = null;
     this.emit();
@@ -191,6 +194,7 @@ export class MidiOutManager {
   }
 
   selectPort(name: string | null): void {
+    if (name !== this.config.portName) this.releaseHeldNotes();
     this.config = { ...this.config, portName: name };
     saveMidiOutConfig(this.config, this.storage);
     this.refresh();
@@ -198,21 +202,40 @@ export class MidiOutManager {
   }
 
   setEnabled(enabled: boolean): void {
+    if (!enabled) this.releaseHeldNotes();
     this.config = { ...this.config, enabled };
     saveMidiOutConfig(this.config, this.storage);
     this.emit();
   }
 
+  private readonly heldNotes = new Map<number, number>();
+
+  private releaseHeldNotes(): void {
+    if (this.heldNotes.size) this.sendAllNotesOff();
+  }
+
   sendNoteOn(note: number, velocity: number): boolean {
-    return this.send(noteOnBytes(note, velocity));
+    const bytes = noteOnBytes(note, velocity);
+    if (bytes[2] === 0) return this.sendNoteOff(bytes[1]);
+    if (!this.send(bytes)) return false;
+    this.heldNotes.set(bytes[1], (this.heldNotes.get(bytes[1]) ?? 0) + 1);
+    return true;
   }
 
   sendNoteOff(note: number): boolean {
-    return this.send(noteOffBytes(note));
+    const bytes = noteOffBytes(note);
+    const held = this.heldNotes.get(bytes[1]) ?? 0;
+    if (!held) return false;
+    if (!this.send(bytes)) return false;
+    if (held === 1) this.heldNotes.delete(bytes[1]);
+    else this.heldNotes.set(bytes[1], held - 1);
+    return true;
   }
 
   sendAllNotesOff(): boolean {
-    return this.send(allNotesOffBytes());
+    const sent = this.send(allNotesOffBytes());
+    this.heldNotes.clear();
+    return sent;
   }
 
   /** Send a control change (e.g. choir vowel morph, dynamics, portamento time). */
